@@ -1,0 +1,106 @@
+name: MOZART CI
+
+on:
+  push:
+    branches: [main, mozart-dev]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v3
+        with:
+          version: '5.15.2'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_msvc2019_64'
+
+      - name: Configure CMake
+        run: |
+          mkdir build
+          cd build
+          cmake .. -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DWANT_LADSPA=OFF
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mozart-windows
+          path: build/Release/
+
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake \
+            qt5-default qtbase5-dev qttools5-dev-tools \
+            libsndfile1-dev libfftw3-dev \
+            libasound2-dev libjack-jackd2-dev \
+            libpulse-dev libportaudio2 libportaudiocpp0 \
+            portaudio19-dev libmp3lame-dev \
+            libvorbis-dev libogg-dev libflac-dev
+
+      - name: Configure CMake
+        run: |
+          mkdir build && cd build
+          cmake .. \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DWANT_LADSPA=OFF
+
+      - name: Build
+        run: cmake --build build --parallel $(nproc)
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mozart-linux
+          path: build/
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Dependencies
+        run: |
+          brew install cmake qt@5 libsndfile fftw \
+            portaudio lame libogg libvorbis flac
+
+      - name: Configure CMake
+        env:
+          Qt5_DIR: /usr/local/opt/qt@5/lib/cmake/Qt5
+        run: |
+          mkdir build && cd build
+          cmake .. \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DWANT_LADSPA=OFF \
+            -DCMAKE_PREFIX_PATH=/usr/local/opt/qt@5
+
+      - name: Build
+        run: cmake --build build --parallel $(sysctl -n hw.ncpu)
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mozart-macos
+          path: build/
